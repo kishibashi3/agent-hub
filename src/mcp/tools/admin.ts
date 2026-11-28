@@ -107,7 +107,7 @@ export function handleDeleteParticipant(
   const handleName = input.name.startsWith('@') ? input.name : `@${input.name}`;
 
   if (ADMIN_HANDLES.includes(handleName)) {
-    return errorResult('delete_participant failed', 'admin handle は削除できません');
+    return errorResult('delete_participant failed', '@admin handle は削除できません');
   }
 
   const participant = scope.getParticipantByName(handleName);
