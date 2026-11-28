@@ -28,7 +28,7 @@ describe('selectNotificationTargets (issue #7: tenant leak ガード)', () => {
     return {
       tenantDomain,
       userId,
-      subscribedUris: new Set(uris),
+      subscribedUris: new Map(uris.map(u => [u, Date.now()])),
       createdAt,
     };
   }
@@ -179,7 +179,7 @@ describe('selectNotificationTargets dedup (issue #114: per-user single-subscribe
     return {
       tenantDomain,
       userId,
-      subscribedUris: new Set(uris),
+      subscribedUris: new Map(uris.map(u => [u, Date.now()])),
       createdAt,
     };
   }
@@ -410,8 +410,8 @@ describe('isNotifyDedupDisabled (issue #114 rollback flag)', () => {
     process.env.AGENT_HUB_MCP_NOTIFY_DEDUP_DISABLED = '1';
 
     const sessions: Array<[string, NotifiableSession]> = [
-      ['sid-1', { tenantDomain: 'kaz', userId: '@bridge', subscribedUris: new Set(['inbox://@bridge']), createdAt: 1000 }],
-      ['sid-2', { tenantDomain: 'kaz', userId: '@bridge', subscribedUris: new Set(['inbox://@bridge']), createdAt: 2000 }],
+      ['sid-1', { tenantDomain: 'kaz', userId: '@bridge', subscribedUris: new Map([['inbox://@bridge', Date.now()]]), createdAt: 1000 }],
+      ['sid-2', { tenantDomain: 'kaz', userId: '@bridge', subscribedUris: new Map([['inbox://@bridge', Date.now()]]), createdAt: 2000 }],
     ];
     const lookup: LastActiveLookup = () => '2026-05-20T14:00:00.000';
 

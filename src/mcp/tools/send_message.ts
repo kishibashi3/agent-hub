@@ -103,7 +103,8 @@ export function handleSendMessage(
             : [message.recipient]; // DM 宛
       }
       for (const r of notifyTargets) {
-        notifyResourceUpdated(inboxUriFor(r), scope.tenantId);
+        // issue #546: 購読開始時刻以降のメッセージのみ配送
+        notifyResourceUpdated(inboxUriFor(r), scope.tenantId, undefined, message.created_at);
       }
     } catch (notifyErr) {
       console.error('[send_message] notify failed (non-fatal):', notifyErr);

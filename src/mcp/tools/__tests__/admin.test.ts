@@ -18,7 +18,7 @@ function makeSession(overrides: Partial<SessionView> & { userId: string }): Sess
   return {
     tenantDomain: 'default',
     githubLogin: overrides.userId.replace('@', ''),
-    subscribedUris: new Set(),
+    subscribedUris: new Map(),
     createdAt: Date.now(),
     lastActivityAt: Date.now(),
     ...overrides,

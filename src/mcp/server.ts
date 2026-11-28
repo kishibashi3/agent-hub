@@ -76,7 +76,7 @@ interface Session {
   githubLogin: string;     // PAT で検証された GitHub login。trust モードでは userId と同じ
   tenantDomain: string;    // X-Tenant-Id (未指定なら 'default')。session 中は固定
   clientType: string | null; // X-Agent-Hub-Client ヘッダー値 (issue #276)。未送信なら null
-  subscribedUris: Set<string>;
+  subscribedUris: Map<string, number>; // issue #546: Map<uri, subscribed_at timestamp>
   // issue #114 (= notify dedup): 同 (tenant, userId, uri) の複数 session が存在する場合、
   // 最 recent 1 session のみに push する dedup の **tie-breaker** に使用。
   // session 作成時に Date.now() で固定、 以降不変。 last_active_at (= participants table)
@@ -1819,7 +1819,7 @@ async function reissueSessionAndDispatch(
         githubLogin,
         tenantDomain,
         clientType,
-        subscribedUris: new Set(),
+        subscribedUris: new Map(),
         createdAt: Date.now(),
         lastActivityAt: Date.now(),
         getConnectionGeneration: 0,
@@ -1881,7 +1881,7 @@ async function reissueSessionAndDispatch(
 export interface NotifiableSession {
   tenantDomain: string;
   userId: string;
-  subscribedUris: Set<string>;
+  subscribedUris: Map<string, number>; // issue #546: Map<uri, subscribed_at timestamp>
   createdAt: number;
 }
 
@@ -1949,7 +1949,7 @@ export function selectNotificationTargets<S extends NotifiableSession>(
   uri: string,
   tenantDomain: string,
   except?: string,
-  options?: { lastActiveLookup?: LastActiveLookup }
+  options?: { lastActiveLookup?: LastActiveLookup; messageCreatedAt?: string }
 ): string[] {
   // Pre-filter (= 既存 tenant + URI + except gate)
   const candidates: Array<[string, S]> = [];
@@ -1957,6 +1957,16 @@ export function selectNotificationTargets<S extends NotifiableSession>(
     if (sid === except) continue;
     if (session.tenantDomain !== tenantDomain) continue;
     if (!session.subscribedUris.has(uri)) continue;
+
+    // issue #546: wildcard subscription の場合、購読開始時刻以降のメッセージのみ配送
+    const subscribedAt = session.subscribedUris.get(uri);
+    if (subscribedAt !== undefined && options?.messageCreatedAt) {
+      const messageTimestamp = new Date(options.messageCreatedAt).getTime();
+      if (messageTimestamp < subscribedAt) {
+        continue; // メッセージが購読開始前 → 配送しない
+      }
+    }
+
     candidates.push([sid, session]);
   }
 
@@ -2014,7 +2024,7 @@ export function selectNotificationTargets<S extends NotifiableSession>(
 export interface PresenceSession {
   tenantDomain: string;
   userId: string;
-  subscribedUris: Set<string>;
+  subscribedUris: Map<string, number>; // issue #546: Map<uri, subscribed_at timestamp>
 }
 
 /**
@@ -2063,7 +2073,8 @@ export function isParticipantOnline<S extends PresenceSession>(
 export function notifyResourceUpdated(
   uri: string,
   tenantDomain: string,
-  except?: string
+  except?: string,
+  messageCreatedAt?: string // issue #546: 購読開始時刻以降のメッセージのみ配送
 ): void {
   // issue #114 fix: last_active_at lookup を closure で wire-in (= per-call DB hit
   // 許容、 best-effort notification context で N session iteration の constant 倍 cost)。
@@ -2080,6 +2091,7 @@ export function notifyResourceUpdated(
 
   const targets = selectNotificationTargets(sessions, uri, tenantDomain, except, {
     lastActiveLookup,
+    ...(messageCreatedAt !== undefined && { messageCreatedAt }), // issue #546
   });
   for (const sid of targets) {
     const session = sessions.get(sid);
@@ -2304,7 +2316,8 @@ function createMcpServer(): Server {
     }
     const canonical = canonicalizeInboxUri(request.params.uri);
     assertSubscribeOwnership(session.userId, canonical);
-    session.subscribedUris.add(canonical);
+    // issue #546: 購読開始時刻を記録
+    session.subscribedUris.set(canonical, Date.now());
     console.log(`[MCP] subscribe: sid=${sid} uri=${request.params.uri} (canonical=${canonical})`);
     return {};
   });
@@ -2450,7 +2463,7 @@ export class MCPServer {
                 githubLogin,
                 tenantDomain,
                 clientType,
-                subscribedUris: new Set(),
+                subscribedUris: new Map(),
                 createdAt: Date.now(),
                 lastActivityAt: Date.now(),
                 getConnectionGeneration: 0,

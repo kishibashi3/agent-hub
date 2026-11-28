@@ -22,7 +22,7 @@ export interface SessionView {
   tenantDomain: string;
   userId: string;
   githubLogin: string;
-  subscribedUris: ReadonlySet<string>;
+  subscribedUris: ReadonlyMap<string, number>; // issue #546: Map<uri, subscribed_at>
   createdAt: number; // Date.now() at session creation
   /**
    * Date.now() at the last POST /mcp on this session (issue #387)。
@@ -294,7 +294,7 @@ export function handleListSessionsByParticipant(
       created_at: new Date(session.createdAt).toISOString(),
       last_activity_at: new Date(session.lastActivityAt).toISOString(),
       last_active_at: participantRow?.last_active_at ?? null,
-      subscribed_uris: Array.from(session.subscribedUris),
+      subscribed_uris: Array.from(session.subscribedUris.keys()),
       // sessions Map にある = SSE alive (= dead session は ping loop が Map から削除済み)
       is_alive: true,
     });
