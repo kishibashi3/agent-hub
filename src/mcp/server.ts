@@ -2091,7 +2091,7 @@ export function notifyResourceUpdated(
 
   const targets = selectNotificationTargets(sessions, uri, tenantDomain, except, {
     lastActiveLookup,
-    messageCreatedAt, // issue #546
+    ...(messageCreatedAt !== undefined && { messageCreatedAt }), // issue #546
   });
   for (const sid of targets) {
     const session = sessions.get(sid);
