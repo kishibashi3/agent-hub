@@ -476,3 +476,115 @@ describe('isResourceNotifyFilterDisabled (issue #117 rollback flag)', () => {
     expect(isResourceNotifyFilterDisabled()).toBe(true);
   });
 });
+
+/**
+ * issue #546 stage 3 (PR #548): messageCreatedAt による wildcard 配信フィルタリング。
+ *
+ * wildcard subscription (`@*`) の場合、subscription 開始時刻 (`subscribedAt`) より前に
+ * 作成されたメッセージは配信しない (= 購読開始前の履歴 replay を防ぐ)。
+ *
+ * ADR-006 delivery design の実装。
+ */
+describe('selectNotificationTargets messageCreatedAt filtering (issue #546 stage 3)', () => {
+  function mkSessionWithTimestamp(
+    tenantDomain: string,
+    uri: string,
+    subscribedAt: number,
+    userId: string = '@test-user',
+    createdAt: number = 0
+  ): NotifiableSession {
+    return {
+      tenantDomain,
+      userId,
+      subscribedUris: new Map([[uri, subscribedAt]]),
+      createdAt,
+    };
+  }
+
+  it('messageCreatedAt が subscription timestamp より後 → 配信される', () => {
+    const subscribedAt = 1000;
+    const sessions: Array<[string, NotifiableSession]> = [
+      ['sid-1', mkSessionWithTimestamp('default', 'inbox://@*', subscribedAt, '@user1')],
+    ];
+
+    const targets = selectNotificationTargets(
+      sessions,
+      'inbox://@*',
+      'default',
+      undefined,
+      { messageCreatedAt: new Date(subscribedAt + 500).toISOString() }  // 1500ms (after subscription)
+    );
+
+    expect(targets).toEqual(['sid-1']);
+  });
+
+  it('messageCreatedAt が subscription timestamp より前 → 配信されない', () => {
+    const subscribedAt = 2000;
+    const sessions: Array<[string, NotifiableSession]> = [
+      ['sid-1', mkSessionWithTimestamp('default', 'inbox://@*', subscribedAt, '@user1')],
+    ];
+
+    const targets = selectNotificationTargets(
+      sessions,
+      'inbox://@*',
+      'default',
+      undefined,
+      { messageCreatedAt: new Date(subscribedAt - 500).toISOString() }  // 1500ms (before subscription)
+    );
+
+    expect(targets).toEqual([]);
+  });
+
+  it('messageCreatedAt が undefined → 配信される（後方互換性）', () => {
+    const subscribedAt = 1000;
+    const sessions: Array<[string, NotifiableSession]> = [
+      ['sid-1', mkSessionWithTimestamp('default', 'inbox://@*', subscribedAt, '@user1')],
+    ];
+
+    const targets = selectNotificationTargets(
+      sessions,
+      'inbox://@*',
+      'default',
+      undefined,
+      { messageCreatedAt: undefined }  // undefined → no filtering
+    );
+
+    expect(targets).toEqual(['sid-1']);
+  });
+
+  it('複数 subscriber で異なる subscription timestamp → 個別にフィルタリング', () => {
+    const sessions: Array<[string, NotifiableSession]> = [
+      ['sid-early', mkSessionWithTimestamp('default', 'inbox://@*', 1000, '@early-user')],
+      ['sid-late', mkSessionWithTimestamp('default', 'inbox://@*', 2000, '@late-user')],
+    ];
+
+    // message created at 1500ms (after sid-early subscription, before sid-late subscription)
+    const targets = selectNotificationTargets(
+      sessions,
+      'inbox://@*',
+      'default',
+      undefined,
+      { messageCreatedAt: new Date(1500).toISOString() }
+    );
+
+    // sid-early receives (subscribed at 1000), sid-late does not (subscribed at 2000)
+    expect(targets).toEqual(['sid-early']);
+  });
+
+  it('messageCreatedAt が subscription timestamp と同じ → 配信される (境界値)', () => {
+    const subscribedAt = 1500;
+    const sessions: Array<[string, NotifiableSession]> = [
+      ['sid-1', mkSessionWithTimestamp('default', 'inbox://@*', subscribedAt, '@user1')],
+    ];
+
+    const targets = selectNotificationTargets(
+      sessions,
+      'inbox://@*',
+      'default',
+      undefined,
+      { messageCreatedAt: new Date(subscribedAt).toISOString() }
+    );
+
+    expect(targets).toEqual(['sid-1']);
+  });
+});
