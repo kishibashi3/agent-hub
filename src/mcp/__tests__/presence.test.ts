@@ -20,7 +20,7 @@ describe('isParticipantOnline (issue #1: presence depth A)', () => {
     return {
       tenantDomain,
       userId,
-      subscribedUris: new Set(uris),
+      subscribedUris: new Map(uris.map(u => [u, Date.now()])),
     };
   }
 

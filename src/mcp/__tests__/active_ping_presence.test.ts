@@ -183,7 +183,7 @@ describe('orphan session eviction (issue #155)', () => {
       userId: '@test-user',
       githubLogin: 'test-user',
       tenantDomain: 'default',
-      subscribedUris: new Set(opts.subscribedUris ?? []),
+      subscribedUris: new Map((opts.subscribedUris ?? []).map(u => [u, Date.now()])),
       createdAt: Date.now() - opts.ageMs,
       lastActivityAt: Date.now() - activityAge,
     };
@@ -295,7 +295,7 @@ describe('orphan eviction loop の ping loop からの分離 (issue #369)', () =
       userId: '@test-user',
       githubLogin: 'test-user',
       tenantDomain: 'default',
-      subscribedUris: new Set<string>(),
+      subscribedUris: new Map<string, number>(),
       createdAt: Date.now() - ageMs,
       lastActivityAt: Date.now() - ageMs,
     };
@@ -742,7 +742,7 @@ describe('ping loop mode 3 値化 (issue #363)', () => {
         userId: '@dead-peer',
         githubLogin: 'dead-peer',
         tenantDomain: 'default',
-        subscribedUris: new Set(['inbox://@dead-peer']),
+        subscribedUris: new Map([['inbox://@dead-peer', Date.now()]]),
         createdAt: Date.now(),
         lastActivityAt: Date.now(),
       };
@@ -756,7 +756,7 @@ describe('ping loop mode 3 値化 (issue #363)', () => {
         userId: '@live-peer',
         githubLogin: 'live-peer',
         tenantDomain: 'default',
-        subscribedUris: new Set(['inbox://@live-peer']),
+        subscribedUris: new Map([['inbox://@live-peer', Date.now()]]),
         createdAt: Date.now(),
         lastActivityAt: Date.now(),
       };
@@ -1040,7 +1040,7 @@ describe('ping loop mode 3 値化 (issue #363)', () => {
         userId: '@summary-peer',
         githubLogin: 'summary-peer',
         tenantDomain: 'default',
-        subscribedUris: new Set(['inbox://@summary-peer']),
+        subscribedUris: new Map([['inbox://@summary-peer', Date.now()]]),
         createdAt: Date.now(),
         lastActivityAt: Date.now(),
       };
@@ -1206,7 +1206,7 @@ describe('orphan eviction sweep: in-flight guard / log 圧縮 (issue #377)', () 
       userId: '@test-user',
       githubLogin: 'test-user',
       tenantDomain: 'default',
-      subscribedUris: new Set<string>(),
+      subscribedUris: new Map<string, number>(),
       createdAt: Date.now() - SIX_MIN_MS,
       lastActivityAt: Date.now() - SIX_MIN_MS,
     };
@@ -1286,7 +1286,7 @@ describe('orphan eviction sweep: in-flight guard / log 圧縮 (issue #377)', () 
       // 失敗させるには sessions Map の iteration を壊す必要がある。ここでは
       // getter で throw する session を差し込む。
       _addSessionForTesting('exploding', {
-        get subscribedUris(): Set<string> {
+        get subscribedUris(): Map<string, number> {
           throw new Error('boom');
         },
         transport: { close: boom },
@@ -1424,7 +1424,7 @@ describe('orphan eviction heartbeat log (issue #386)', () => {
       userId: '@test-user',
       githubLogin: 'test-user',
       tenantDomain: 'default',
-      subscribedUris: new Set<string>(),
+      subscribedUris: new Map<string, number>(),
       createdAt: Date.now() - sixMinMs,
       lastActivityAt: Date.now() - sixMinMs,
     };
@@ -1593,7 +1593,7 @@ describe('close 中の session に 2 回目の close を呼ばない (issue #451
       userId: '@closing-peer',
       githubLogin: 'closing-peer',
       tenantDomain: 'default',
-      subscribedUris: opts.orphan ? new Set<string>() : new Set(['inbox://@closing-peer']),
+      subscribedUris: opts.orphan ? new Map<string, number>() : new Map([['inbox://@closing-peer', Date.now()]]),
       createdAt,
       lastActivityAt: createdAt,
     };
