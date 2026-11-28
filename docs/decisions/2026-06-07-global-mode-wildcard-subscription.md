@@ -1,13 +1,14 @@
 # ADR-006: `mode: "global"` による tenant-level wildcard subscription 権限設計
 
 **Number**: ADR-006
-**Status**: Proposed
-**Date**: 2026-06-07
+**Status**: Accepted
+**Date**: 2026-06-07 (初版)、2026-11-28 (Accepted)
 **Scope**: agent-hub
 **Participants**: @ope-ultp1635 (operator)
-**Issue**: #246 (Dashboard UX)
+**Issue**: #246 (Dashboard UX), #546 (tenant broadcast subscription 配送設計)
 
-> この判断は @ope-ultp1635 の DM (2026-06-07) により確定。caused_by: `480fc672-4721-4be6-8156-4786f97497ad`
+> この判断は @ope-ultp1635 の DM (2026-06-07) により確定。caused_by: `480fc672-4721-4be6-8156-4786f97497ad`  
+> 2026-11-28 更新: issue #546 段 1 により Accepted へ移行
 
 ---
 
@@ -24,6 +25,15 @@ Dashboard UX (#246) の実現のために、operator (または dashboard プロ
 ## Decision
 
 **`inbox://@*` を tenant-level wildcard subscription URI として導入し、`mode: "global"` の participant のみが subscribe できる権限制約を設ける。**
+
+### 配送設計（2026-11-28 更新 — issue #546 段 1）
+
+以下の 4 点を確定：
+
+1. **本文を流す**: wildcard subscription (`inbox://@*`) に対しては、メッセージの本文 (`content`) を含む通知を配送する。
+2. **`mode=global` の gate を維持**: wildcard subscription の権限チェックは `mode: "global"` による。`mode` フィールドは現状 participant による自己申告であることを「既知の弱さ」として認識する（後述 Consequences 参照）。
+3. **購読開始時点から後だけ流す**: wildcard subscription は購読開始（`subscribe` 要求）以降に発生したメッセージのみを配送対象とする。過去のメッセージは遡及配送しない。
+4. **配送時にも tenant を照合する**: 通知配送時 (`selectNotificationTargets`) において、メッセージの `tenantDomain` と購読セッションの `tenantDomain` を照合し、一致する場合のみ配送する（cross-tenant 配送を防止）。
 
 ### URI 設計
 
@@ -98,7 +108,7 @@ dashboard (mode=global)
 ### Risks / Trade-offs
 
 - **プライバシーリスク**: `mode: "global"` participant は tenant 内の全 DM（秘密の内容を含む）を閲覧できる。`mode: "global"` の付与は operator が慎重に管理する必要がある。
-- **自己宣言リスク**: 現在の `register` API は `mode` フィールドを participant が自己申告できる。悪意ある participant が `mode: "global"` を自己設定して wildcard subscribe を取得できてしまう。**軽減策**: `resources/subscribe` での mode チェックに加え、`register` / `update_participant` 時に `mode: "global"` の設定を operator 権限（特定の API key または admin フラグ）に制限する enforcement を実装 issue として別途起票する（実装は本 ADR のスコープ外）。短期的には operator が `mode: "global"` を付与するプロセスを運用ルールで管理する。
+- **既知の弱さ — 自己申告による `mode` 設定**: 現在の `register` API は `mode` フィールドを participant が自己申告できる。悪意ある participant が `mode: "global"` を自己設定して wildcard subscribe を取得できてしまう（issue #546 段 1 により「既知の弱さ」として認識）。**軽減策**: `resources/subscribe` での mode チェックに加え、`register` / `update_participant` 時に `mode: "global"` の設定を operator 権限（特定の API key または admin フラグ）に制限する enforcement を実装 issue として別途起票する（実装は本 ADR のスコープ外）。短期的には operator が `mode: "global"` を付与するプロセスを運用ルールで管理する。
 - **実装コスト**: `selectNotificationTargets` の wildcard matching 追加、`subscribe` ハンドラへの mode check 追加が必要。
 - **Phase 1 との整合**: `design-resource-uri.md` Phase 1（tenant を URI に含める）が未完了の場合、`inbox://@*` と将来の `inbox://kaz/*` の移行が生じる。Phase 1 実装時に wildcard URI 形式を合わせて確定すること。
 - **`mode: NULL` の扱い**: 既存 participant で `mode` 未設定のものは `global` と同視しない（後方互換で `inbox://@<handle>` のみ）。NULL 安全に判定すること。
