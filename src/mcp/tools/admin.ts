@@ -32,11 +32,11 @@ export interface SessionView {
   lastActivityAt: number;
 }
 
-const ADMIN_HANDLE = '@admin';
+const ADMIN_HANDLES = ['@admin', '@vm-admin'];
 
 function ensureAdmin(userId: string): CallToolResult | null {
   // userId は authenticateUser middleware が canonical `@<name>` でセット済
-  if (userId !== ADMIN_HANDLE) {
+  if (!ADMIN_HANDLES.includes(userId)) {
     return {
       content: [
         {
@@ -106,8 +106,8 @@ export function handleDeleteParticipant(
 
   const handleName = input.name.startsWith('@') ? input.name : `@${input.name}`;
 
-  if (handleName === '@admin') {
-    return errorResult('delete_participant failed', '@admin は削除できません');
+  if (ADMIN_HANDLES.includes(handleName)) {
+    return errorResult('delete_participant failed', '@admin handle は削除できません');
   }
 
   const participant = scope.getParticipantByName(handleName);
