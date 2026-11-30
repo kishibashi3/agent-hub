@@ -81,6 +81,7 @@ describe('mark_as_read ツール', () => {
       expect(response.message_id).toBe(MSG_001);
       expect(response.reader).toBe('@bob');
       expect(response.read).toBe(true);
+      expect(response.newly_marked).toBe(true);
 
       // DB 確認
       const receipt = db
@@ -122,12 +123,37 @@ describe('mark_as_read ツール', () => {
       );
 
       expect(result.isError).toBeUndefined();
+      const response = JSON.parse(result.content[0].text);
+      expect(response.read).toBe(true);
+      expect(response.newly_marked).toBe(false);
 
       // DB 確認：レコードは1件のみ
       const receipts = db
         .prepare('SELECT * FROM read_receipts WHERE tenant_id = ? AND message_id = ? AND reader = ?')
         .all('default', MSG_001, '@bob');
       expect(receipts).toHaveLength(1);
+    });
+
+    it('newly_marked は reader ごと（チーム宛は各メンバーが 1 回ずつ true）', async () => {
+      const scope = scopeToTenant(db, 'default');
+      const call = (reader: string) =>
+        JSON.parse(handleMarkAsRead(scope, { message_id: MSG_002 }, reader).content[0].text as string);
+      const members = db
+        .prepare('SELECT member_name FROM team_members WHERE tenant_id = ? AND team_name = ?')
+        .all('default', '@team-alpha') as { member_name: string }[];
+      expect(members.length).toBeGreaterThan(1);
+      for (const { member_name } of members) {
+        expect(call(member_name).newly_marked).toBe(true);
+        expect(call(member_name).newly_marked).toBe(false);
+      }
+    });
+
+    it('message_ids では便ごとに newly_marked を返す', async () => {
+      const scope = scopeToTenant(db, 'default');
+      handleMarkAsRead(scope, { message_id: MSG_001 }, '@bob');
+      const result = handleMarkAsRead(scope, { message_ids: [MSG_001, MSG_002] }, '@bob');
+      const { results } = JSON.parse(result.content[0].text as string);
+      expect(results.map((r: { newly_marked: boolean }) => r.newly_marked)).toEqual([false, true]);
     });
 
     // 旧仕様の「@ プレフィックスなしの userId も処理できる」は authenticateUser
@@ -267,8 +293,8 @@ describe('mark_as_read ツール', () => {
       expect(result.isError).toBeUndefined();
       const response = JSON.parse(result.content[0].text);
       expect(response.results).toHaveLength(2);
-      expect(response.results[0]).toEqual({ message_id: MSG_001, reader: '@bob', read: true });
-      expect(response.results[1]).toEqual({ message_id: MSG_003, reader: '@bob', read: true });
+      expect(response.results[0]).toEqual({ message_id: MSG_001, reader: '@bob', read: true, newly_marked: true });
+      expect(response.results[1]).toEqual({ message_id: MSG_003, reader: '@bob', read: true, newly_marked: true });
 
       // DB 確認
       const receipts = db

@@ -47,7 +47,7 @@ export interface TenantScope {
   getUnreadDmBroadcastMessages(reader: string): Message[];
   getHistory(input: GetHistoryInput, requester: string): Message[];
   getThread(input: GetThreadInput, requester: string): { rootId: string; threadSize: number; messages: Message[] };
-  markAsRead(messageId: string, reader: string): { read: true };
+  markAsRead(messageId: string, reader: string): { read: true; newly_marked: boolean };
   /** 全参加者の未読メッセージ数をバッチ取得 (issue #234) */
   getQueueDepths(): Map<string, number>;
 

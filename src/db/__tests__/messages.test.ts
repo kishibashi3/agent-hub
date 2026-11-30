@@ -735,7 +735,8 @@ describe('messages.ts', () => {
 
       const result = markAsRead(db, 'default', msg.id, 'bob');
 
-      expect(result).toEqual({ read: true });
+      expect(result).toEqual({ read: true, newly_marked: true });
+      expect(markAsRead(db, 'default', msg.id, 'bob')).toEqual({ read: true, newly_marked: false });
 
       // 未読から消える
       const unread = getUnreadMessages(db, 'default', 'bob');

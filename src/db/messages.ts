@@ -499,13 +499,17 @@ export function getThreadSize(db: Database, tenantId: string, rootMessageId: str
 
 /**
  * メッセージを既読にする
+ *
+ * `newly_marked` は、この呼び出しが既読を付けたなら true、既に既読だったなら false。
+ * 同じ handle の 2 プロセスが同じ便を取ろうとしたとき、先に取った側だけが true を受け取る。
+ * 誰が先に付けたかは区別しない（自分の再試行でも false になる）。
  */
 export function markAsRead(
   db: Database,
   tenantId: string,
   messageId: string,
   reader: string
-): { read: true } {
+): { read: true; newly_marked: boolean } {
   const readerName = reader.startsWith('@') ? reader : `@${reader}`;
 
   const readerExists = db
@@ -536,11 +540,11 @@ export function markAsRead(
   }
 
   const now = new Date().toISOString();
-  db.prepare(
+  const inserted = db.prepare(
     'INSERT OR IGNORE INTO read_receipts (tenant_id, message_id, reader, read_at) VALUES (?, ?, ?, ?)'
   ).run(tenantId, messageId, readerName, now);
 
-  return { read: true };
+  return { read: true, newly_marked: inserted.changes > 0 };
 }
 
 /**
