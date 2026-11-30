@@ -9,7 +9,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
  * - 自分宛のメッセージのみ既読可能
  * - DM: 受信者のみ
  * - チーム: メンバーのみ
- * - 重複した既読登録は無視される
+ * - 重複した既読登録は無視される（`newly_marked: false` を返す）
  * 
  * 権限:
  * - 自分宛のメッセージのみ既読にできる
@@ -104,7 +104,7 @@ export function handleMarkAsRead(
       ids.map((id) => {
         scope.getMessage(id, reader);
         const result = scope.markAsRead(id, reader);
-        return { message_id: id, reader, read: result.read };
+        return { message_id: id, reader, read: result.read, newly_marked: result.newly_marked };
       })
     )();
 

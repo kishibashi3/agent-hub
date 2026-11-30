@@ -344,6 +344,7 @@ sequenceDiagram
 ### 4.3 既読管理
 
 - `read_receipts` table で peer ごとの既読 message を追跡
+- `mark_as_read` は便ごとに `newly_marked` を返す (= この呼び出しが既読を付けたら true、既に既読なら false)。 誰が先に付けたかは区別しない
 - `get_messages` は **未読のみ** 返却 (= `mark_as_read` 呼出済 message は除外)
 - `get_history` は **既読/未読 含む全履歴** を返却 (= filter parameter で keyword 絞込み可能、 [#37](https://github.com/kishibashi3/agent-hub/issues/37))
 
