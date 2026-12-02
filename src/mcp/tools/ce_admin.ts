@@ -1,8 +1,13 @@
 /**
  * CE operator tools — deployment 全体を運営する権限を持つ tool 群。
  *
- * 呼び出せるのは **default tenant の `@admin`** のみ。
- * これは CE deployment の operator 役 (TOFU で deploy 直後に claim する)。
+ * 呼び出せるのは **default tenant の `@admin` と `@vm-admin`** のみ。
+ * `@admin` は CE deployment の operator 役 (TOFU で deploy 直後に claim する)。
+ * `@vm-admin` は VM 常駐の operator (issue #552)。`@admin` と同じ GitHub login が
+ * owner の場合だけ認める。
+ *
+ * named tenant の handle は名前が同じでも認めない。named tenant は誰でも claim して
+ * 任意の handle を登録できるため。
  *
  * tenant 内 admin (delete_participant / get_participant_history、admin.ts 側) と
  * 区別すること: あちらは tenant 内の participant 管理、こちらは
@@ -17,15 +22,34 @@ import type { TenantScope } from '../../db/tenant-scope.js';
 import { DEFAULT_TENANT } from '../../db/tenants.js';
 
 const CE_OPERATOR_HANDLE = '@admin';
+const VM_OPERATOR_HANDLE = '@vm-admin';
 
 /**
- * CE operator 権限チェック。default tenant の @admin だけ通す。
+ * `@vm-admin` の owner が `@admin` の owner と一致するか。
+ *
+ * default tenant の access 制限を opt-out (`AGENT_HUB_DISABLE_DEFAULT_TENANT=0`)
+ * した deployment では、未登録の `@vm-admin` を第三者が先に claim できる。
+ * handle 名だけで operator 権限を与えないための確認。
+ */
+function isOwnedByAdminOwner(scope: TenantScope): boolean {
+  const adminOwner = scope.getParticipantByName(CE_OPERATOR_HANDLE)?.owner;
+  if (!adminOwner) return false;
+  return scope.getParticipantByName(VM_OPERATOR_HANDLE)?.owner === adminOwner;
+}
+
+/**
+ * CE operator 権限チェック。default tenant の @admin と、
+ * @admin と同じ owner を持つ @vm-admin だけ通す。
  */
 function ensureCeOperator(
-  userId: string,
-  tenantDomain: string
+  scope: TenantScope,
+  userId: string
 ): CallToolResult | null {
-  if (tenantDomain === DEFAULT_TENANT && userId === CE_OPERATOR_HANDLE) {
+  if (
+    scope.tenantId === DEFAULT_TENANT &&
+    (userId === CE_OPERATOR_HANDLE ||
+      (userId === VM_OPERATOR_HANDLE && isOwnedByAdminOwner(scope)))
+  ) {
     return null;
   }
   return {
@@ -36,7 +60,7 @@ function ensureCeOperator(
           {
             error: 'forbidden',
             message:
-              'CE operator tools require @admin in default tenant (= deployment operator)',
+              'CE operator tools require @admin or @vm-admin (same owner as @admin) in default tenant (= deployment operator)',
           },
           null,
           2
@@ -65,7 +89,7 @@ function ok(payload: unknown): CallToolResult {
 export const listTenantsTool = {
   name: 'list_tenants',
   description:
-    '[CE operator] deployment 全体の tenant 一覧を返す。各 tenant の domain / owner / 参加者数 / 作成日。default tenant の @admin だけ呼べる。',
+    '[CE operator] deployment 全体の tenant 一覧を返す。各 tenant の domain / owner / 参加者数 / 作成日。default tenant の @admin / @vm-admin だけ呼べる。',
   inputSchema: {
     type: 'object',
     properties: {},
@@ -86,7 +110,7 @@ export function handleListTenants(
   _args: unknown,
   userId: string
 ): CallToolResult {
-  const denied = ensureCeOperator(userId, scope.tenantId);
+  const denied = ensureCeOperator(scope, userId);
   if (denied) return denied;
 
   const rows = scope.db
@@ -119,7 +143,7 @@ const getTenantInput = z.object({
 export const getTenantTool = {
   name: 'get_tenant',
   description:
-    '[CE operator] 特定 tenant の詳細を取得する。participants 一覧 (name / owner / mode / 作成日)、message 数を含む。default tenant の @admin だけ呼べる。プライバシー保護のためメッセージ本文は返さない。',
+    '[CE operator] 特定 tenant の詳細を取得する。participants 一覧 (name / owner / mode / 作成日)、message 数を含む。default tenant の @admin / @vm-admin だけ呼べる。プライバシー保護のためメッセージ本文は返さない。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -145,7 +169,7 @@ export function handleGetTenant(
   args: unknown,
   userId: string
 ): CallToolResult {
-  const denied = ensureCeOperator(userId, scope.tenantId);
+  const denied = ensureCeOperator(scope, userId);
   if (denied) return denied;
 
   let input: z.infer<typeof getTenantInput>;
@@ -245,7 +269,7 @@ export function handleDeleteTenant(
   args: unknown,
   userId: string
 ): CallToolResult {
-  const denied = ensureCeOperator(userId, scope.tenantId);
+  const denied = ensureCeOperator(scope, userId);
   if (denied) return denied;
 
   let input: z.infer<typeof deleteTenantInput>;

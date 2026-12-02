@@ -218,4 +218,63 @@ describe('CE operator tools', () => {
       expect(r.isError).toBe(true);
     });
   });
+
+  describe('@vm-admin (issue #552)', () => {
+    const calls = [
+      ['list_tenants', handleListTenants, {}],
+      ['get_tenant', handleGetTenant, { domain: 'acme' }],
+      ['delete_tenant', handleDeleteTenant, { domain: 'acme', confirm: true }],
+    ] as const;
+
+    const acmeExists = () =>
+      db.prepare("SELECT 1 FROM tenants WHERE domain = 'acme'").get() !==
+      undefined;
+
+    it.each(calls)(
+      'default tenant の @vm-admin (@admin と同じ owner) は %s を実行できる',
+      (_name, handler, args) => {
+        const scope = scopeToTenant(db, 'default');
+        handleRegister(scope, { name: 'vm-admin' }, 'vm-admin', 'kishibashi');
+        const r = handler(scope, args, '@vm-admin');
+        expect(r.isError).toBeUndefined();
+      }
+    );
+
+    it.each(calls)(
+      'named tenant の @vm-admin は %s が forbidden',
+      (_name, handler, args) => {
+        // default 側に正規の @vm-admin が居ても、named tenant の session は通さない
+        handleRegister(
+          scopeToTenant(db, 'default'),
+          { name: 'vm-admin' },
+          'vm-admin',
+          'kishibashi'
+        );
+        const scope = scopeToTenant(db, 'acme');
+        handleRegister(scope, { name: 'vm-admin' }, 'vm-admin', 'kishibashi');
+        const r = handler(scope, args, '@vm-admin');
+        expect(r.isError).toBe(true);
+        expect(JSON.parse(r.content[0].text as string).error).toBe('forbidden');
+        expect(acmeExists()).toBe(true);
+      }
+    );
+
+    it.each(calls)(
+      'default tenant でも owner が @admin と違う @vm-admin は %s が forbidden',
+      (_name, handler, args) => {
+        const scope = scopeToTenant(db, 'default');
+        handleRegister(scope, { name: 'vm-admin' }, 'vm-admin', 'mallory');
+        const r = handler(scope, args, '@vm-admin');
+        expect(r.isError).toBe(true);
+        expect(JSON.parse(r.content[0].text as string).error).toBe('forbidden');
+        expect(acmeExists()).toBe(true);
+      }
+    );
+
+    it('未登録の @vm-admin は forbidden', () => {
+      const scope = scopeToTenant(db, 'default');
+      const r = handleListTenants(scope, {}, '@vm-admin');
+      expect(r.isError).toBe(true);
+    });
+  });
 });
