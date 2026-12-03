@@ -1,0 +1,35 @@
+# otelite (planetf1/otelite) は公式 Docker image がないため release binary を取得する。
+FROM debian:bookworm-slim
+
+# version を上げるときは SHA256 を 2 arch 分とも更新する (release の *.tar.xz.sha256)
+ARG OTELITE_VERSION=0.1.161
+ARG OTELITE_SHA256_AMD64=47ad6a9752d33403f665302f9015d1412f2957fb5c68ddfcd2e81a555fa99fb1
+ARG OTELITE_SHA256_ARM64=7a35ec74948dacd5a9c95a8d1741b179a05f2eff637361e0a28f59531fa1077e
+
+# libssl3: otelite binary が動的リンクする
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl libssl3 xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# VM (amd64) と Pi5 (arm64) の両方で build できるようにする。
+# tarball は otelite-<target>/ 配下に格納されているので binary だけを取り出す。
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) target=x86_64-unknown-linux-gnu; sha="${OTELITE_SHA256_AMD64}" ;; \
+      arm64) target=aarch64-unknown-linux-gnu; sha="${OTELITE_SHA256_ARM64}" ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/planetf1/otelite/releases/download/v${OTELITE_VERSION}/otelite-${target}.tar.xz" -o /tmp/otelite.tar.xz; \
+    echo "${sha}  /tmp/otelite.tar.xz" | sha256sum -c -; \
+    tar -xJf /tmp/otelite.tar.xz -C /usr/local/bin --strip-components=1 "otelite-${target}/otelite"; \
+    rm /tmp/otelite.tar.xz; \
+    otelite --version
+
+ENV OTELITE_DATA_DIR=/data
+VOLUME /data
+
+EXPOSE 3000 4318
+
+ENTRYPOINT ["otelite"]
+# OTLP receiver (4317 / 4318) は --addr と同じ IP に bind する
+CMD ["serve", "--addr", "0.0.0.0:3000"]

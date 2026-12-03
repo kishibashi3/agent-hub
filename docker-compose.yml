@@ -171,9 +171,33 @@ services:
       AGENT_HUB_TENANT: ${AGENT_HUB_TENANT:-}
       # dashboard2 専用 RW SQLite (= thread status 等)。named volume に永続化
       AGENT_HUB_DASHBOARD_DB_PATH: /root/.agent-hub/dashboard.db
+      # token 集計の参照先 (docker network 内での name 解決)
+      OTELITE_URL: http://otelite:3000
     depends_on:
       agent-hub:
         condition: service_healthy
+      otelite:
+        condition: service_started
+
+  # ---- otelite (= OTLP コレクタ。VM fleet の bridge telemetry を集める) ----
+  # 公式 image がないため Dockerfile.otelite で release binary から build する。
+  # bridge 側は AGENT_HUB_TELEMETRY_URL で 127.0.0.1:4318 (OTLP HTTP) に送る。
+  otelite:
+    build:
+      context: .
+      dockerfile: Dockerfile.otelite
+    container_name: otelite
+    restart: unless-stopped
+    ports:
+      # API (3000) と OTLP HTTP (4318) — 127.0.0.1 のみバインド
+      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:4318:4318"
+    networks:
+      - internal
+    volumes:
+      - otelite_data:/data
+    environment:
+      OTELITE_DATA_DIR: /data
 
   # ---- voice2: livekit (profiles: voice) ─────────────────────────
   # LAN 環境 (voice2 込み): docker compose --profile voice up -d
@@ -217,3 +241,5 @@ volumes:
   # dashboard2 専用 RW データ永続化 (= thread status 管理用 SQLite)
   # hub の app.db とは別 volume で分離 (= hub DB への write 権限なし設計を維持)
   dashboard2_data:
+  # otelite の telemetry DB
+  otelite_data:
