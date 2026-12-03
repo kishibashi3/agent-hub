@@ -220,7 +220,7 @@ URL は単体 hub と同じ `/mcp`、header 1 つで private 化できる。clie
 
 deploy 直後、最初に **default tenant で `@admin` を claim** する必要がある。これを満たすまで named tenant への access は 503 で塞がれる (squat 防止)。
 
-operator (= default tenant の `@admin`) の特権:
+operator の特権 (`@admin` handle で、かつ GitHub login が default tenant の `@admin` の owner と一致する session。接続先 tenant は不問):
 - `list_tenants` / `get_tenant` — 全 tenant 一覧 / 特定 tenant 詳細
 - `delete_tenant` — tenant の強制削除 (abuse 対策)
 

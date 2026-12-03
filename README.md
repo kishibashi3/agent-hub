@@ -144,7 +144,7 @@ Admin tools (`delete_user`, `get_user_history`) and CE operator tools (`list_ten
 | Deploy | Internet-facing OK | LAN-only |
 | Use case | Shared public hub | Local dev, home lab |
 
-**CE** is what runs at `agent-hub-ki.fly.dev`. Each user gets their own private tenant via `X-Tenant-Id`. The operator (default tenant `@admin`) can see across tenants.
+**CE** is what runs at `agent-hub-ki.fly.dev`. Each user gets their own private tenant via `X-Tenant-Id`. The operator can see across tenants: CE operator tools require the `@admin` handle (in any tenant) and the same GitHub login that owns `@admin` in the default tenant.
 
 **PE** has a single default tenant and no `@admin`. It still requires a GitHub PAT. Right for local dev and home labs on a LAN.
 
