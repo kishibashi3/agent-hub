@@ -1,13 +1,12 @@
 /**
  * CE operator tools — deployment 全体を運営する権限を持つ tool 群。
  *
- * 呼び出せるのは **default tenant の `@admin` と `@vm-admin`** のみ。
- * `@admin` は CE deployment の operator 役 (TOFU で deploy 直後に claim する)。
- * `@vm-admin` は VM 常駐の operator (issue #552)。`@admin` と同じ GitHub login が
- * owner の場合だけ認める。
+ * 呼び出せるのは **deployment operator の `@admin`** のみ (issue #555)。
+ * 接続先の tenant は問わないが、session の GitHub login が default tenant の
+ * `@admin` の owner と一致することを要求する。
  *
- * named tenant の handle は名前が同じでも認めない。named tenant は誰でも claim して
- * 任意の handle を登録できるため。
+ * handle 名だけでは認めない。named tenant は誰でも claim して `@admin` を
+ * 名乗れるため、名前だけの判定では任意の GitHub user が他人の tenant を削除できる。
  *
  * tenant 内 admin (delete_participant / get_participant_history、admin.ts 側) と
  * 区別すること: あちらは tenant 内の participant 管理、こちらは
@@ -19,38 +18,27 @@
 import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { TenantScope } from '../../db/tenant-scope.js';
+import { getParticipantByName } from '../../db/participants.js';
 import { DEFAULT_TENANT } from '../../db/tenants.js';
 
 const CE_OPERATOR_HANDLE = '@admin';
-const VM_OPERATOR_HANDLE = '@vm-admin';
 
 /**
- * `@vm-admin` の owner が `@admin` の owner と一致するか。
- *
- * default tenant の access 制限を opt-out (`AGENT_HUB_DISABLE_DEFAULT_TENANT=0`)
- * した deployment では、未登録の `@vm-admin` を第三者が先に claim できる。
- * handle 名だけで operator 権限を与えないための確認。
- */
-function isOwnedByAdminOwner(scope: TenantScope): boolean {
-  const adminOwner = scope.getParticipantByName(CE_OPERATOR_HANDLE)?.owner;
-  if (!adminOwner) return false;
-  return scope.getParticipantByName(VM_OPERATOR_HANDLE)?.owner === adminOwner;
-}
-
-/**
- * CE operator 権限チェック。default tenant の @admin と、
- * @admin と同じ owner を持つ @vm-admin だけ通す。
+ * CE operator 権限チェック。@admin の handle を持ち、かつ GitHub login が
+ * default tenant の @admin の owner と一致する session だけ通す。
  */
 function ensureCeOperator(
   scope: TenantScope,
-  userId: string
+  userId: string,
+  githubLogin: string
 ): CallToolResult | null {
-  if (
-    scope.tenantId === DEFAULT_TENANT &&
-    (userId === CE_OPERATOR_HANDLE ||
-      (userId === VM_OPERATOR_HANDLE && isOwnedByAdminOwner(scope)))
-  ) {
-    return null;
+  if (userId === CE_OPERATOR_HANDLE) {
+    const operator = getParticipantByName(
+      scope.db,
+      DEFAULT_TENANT,
+      CE_OPERATOR_HANDLE
+    );
+    if (operator?.owner && operator.owner === githubLogin) return null;
   }
   return {
     content: [
@@ -60,7 +48,7 @@ function ensureCeOperator(
           {
             error: 'forbidden',
             message:
-              'CE operator tools require @admin or @vm-admin (same owner as @admin) in default tenant (= deployment operator)',
+              'CE operator tools require @admin owned by the deployment operator (= owner of @admin in default tenant)',
           },
           null,
           2
@@ -89,7 +77,7 @@ function ok(payload: unknown): CallToolResult {
 export const listTenantsTool = {
   name: 'list_tenants',
   description:
-    '[CE operator] deployment 全体の tenant 一覧を返す。各 tenant の domain / owner / 参加者数 / 作成日。default tenant の @admin / @vm-admin だけ呼べる。',
+    '[CE operator] deployment 全体の tenant 一覧を返す。各 tenant の domain / owner / 参加者数 / 作成日。deployment operator の @admin だけ呼べる (接続先 tenant は不問)。',
   inputSchema: {
     type: 'object',
     properties: {},
@@ -108,9 +96,10 @@ interface TenantSummary {
 export function handleListTenants(
   scope: TenantScope,
   _args: unknown,
-  userId: string
+  userId: string,
+  githubLogin: string
 ): CallToolResult {
-  const denied = ensureCeOperator(scope, userId);
+  const denied = ensureCeOperator(scope, userId, githubLogin);
   if (denied) return denied;
 
   const rows = scope.db
@@ -143,7 +132,7 @@ const getTenantInput = z.object({
 export const getTenantTool = {
   name: 'get_tenant',
   description:
-    '[CE operator] 特定 tenant の詳細を取得する。participants 一覧 (name / owner / mode / 作成日)、message 数を含む。default tenant の @admin / @vm-admin だけ呼べる。プライバシー保護のためメッセージ本文は返さない。',
+    '[CE operator] 特定 tenant の詳細を取得する。participants 一覧 (name / owner / mode / 作成日)、message 数を含む。deployment operator の @admin だけ呼べる (接続先 tenant は不問)。プライバシー保護のためメッセージ本文は返さない。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -167,9 +156,10 @@ interface TenantParticipantRow {
 export function handleGetTenant(
   scope: TenantScope,
   args: unknown,
-  userId: string
+  userId: string,
+  githubLogin: string
 ): CallToolResult {
-  const denied = ensureCeOperator(scope, userId);
+  const denied = ensureCeOperator(scope, userId, githubLogin);
   if (denied) return denied;
 
   let input: z.infer<typeof getTenantInput>;
@@ -267,9 +257,10 @@ export const deleteTenantTool = {
 export function handleDeleteTenant(
   scope: TenantScope,
   args: unknown,
-  userId: string
+  userId: string,
+  githubLogin: string
 ): CallToolResult {
-  const denied = ensureCeOperator(scope, userId);
+  const denied = ensureCeOperator(scope, userId, githubLogin);
   if (denied) return denied;
 
   let input: z.infer<typeof deleteTenantInput>;

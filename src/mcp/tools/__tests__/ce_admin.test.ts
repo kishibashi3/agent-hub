@@ -34,7 +34,7 @@ describe('CE operator tools', () => {
   describe('list_tenants', () => {
     it('default tenant の @admin から呼ぶと全 tenant 一覧が返る', async () => {
       const scope = scopeToTenant(db, 'default');
-      const r = await handleListTenants(scope, {}, '@admin');
+      const r = await handleListTenants(scope, {}, '@admin', 'kishibashi');
       expect(r.isError).toBeUndefined();
       const body = JSON.parse(r.content[0].text as string);
       expect(body.count).toBe(2);
@@ -50,15 +50,7 @@ describe('CE operator tools', () => {
 
     it('default tenant の非 @admin からは forbidden', async () => {
       const scope = scopeToTenant(db, 'default');
-      const r = await handleListTenants(scope, {}, '@kishibashi3');
-      expect(r.isError).toBe(true);
-      const body = JSON.parse(r.content[0].text as string);
-      expect(body.error).toBe('forbidden');
-    });
-
-    it('named tenant の @admin からは forbidden (operator は default の @admin のみ)', async () => {
-      const scope = scopeToTenant(db, 'acme');
-      const r = await handleListTenants(scope, {}, '@admin');
+      const r = await handleListTenants(scope, {}, '@kishibashi3', 'kishibashi');
       expect(r.isError).toBe(true);
       const body = JSON.parse(r.content[0].text as string);
       expect(body.error).toBe('forbidden');
@@ -68,7 +60,7 @@ describe('CE operator tools', () => {
   describe('get_tenant', () => {
     it('default の @admin から呼ぶと named tenant の詳細が返る', async () => {
       const scope = scopeToTenant(db, 'default');
-      const r = await handleGetTenant(scope, { domain: 'acme' }, '@admin');
+      const r = await handleGetTenant(scope, { domain: 'acme' }, '@admin', 'kishibashi');
       expect(r.isError).toBeUndefined();
       const body = JSON.parse(r.content[0].text as string);
       expect(body.domain).toBe('acme');
@@ -90,7 +82,7 @@ describe('CE operator tools', () => {
 
     it('default tenant 自体も get できる (owner=NULL)', async () => {
       const scope = scopeToTenant(db, 'default');
-      const r = await handleGetTenant(scope, { domain: 'default' }, '@admin');
+      const r = await handleGetTenant(scope, { domain: 'default' }, '@admin', 'kishibashi');
       expect(r.isError).toBeUndefined();
       const body = JSON.parse(r.content[0].text as string);
       expect(body.domain).toBe('default');
@@ -100,7 +92,7 @@ describe('CE operator tools', () => {
 
     it('存在しない tenant は 404 相当', async () => {
       const scope = scopeToTenant(db, 'default');
-      const r = await handleGetTenant(scope, { domain: 'ghost' }, '@admin');
+      const r = await handleGetTenant(scope, { domain: 'ghost' }, '@admin', 'kishibashi');
       expect(r.isError).toBe(true);
       const body = JSON.parse(r.content[0].text as string);
       expect(body.message).toContain("'ghost'");
@@ -111,17 +103,12 @@ describe('CE operator tools', () => {
       const r = await handleGetTenant(
         scope,
         { domain: 'acme' },
-        '@kishibashi3'
+        '@kishibashi3',
+        'kishibashi'
       );
       expect(r.isError).toBe(true);
       const body = JSON.parse(r.content[0].text as string);
       expect(body.error).toBe('forbidden');
-    });
-
-    it('named tenant の @admin からは forbidden', async () => {
-      const scope = scopeToTenant(db, 'acme');
-      const r = await handleGetTenant(scope, { domain: 'acme' }, '@admin');
-      expect(r.isError).toBe(true);
     });
   });
 
@@ -131,7 +118,8 @@ describe('CE operator tools', () => {
       const r = await handleDeleteTenant(
         scope,
         { domain: 'acme', confirm: true },
-        '@admin'
+        '@admin',
+        'kishibashi'
       );
       expect(r.isError).toBeUndefined();
       const body = JSON.parse(r.content[0].text as string);
@@ -159,7 +147,8 @@ describe('CE operator tools', () => {
       const r = await handleDeleteTenant(
         scope,
         { domain: 'default', confirm: true },
-        '@admin'
+        '@admin',
+        'kishibashi'
       );
       expect(r.isError).toBe(true);
       const body = JSON.parse(r.content[0].text as string);
@@ -168,7 +157,7 @@ describe('CE operator tools', () => {
 
     it('confirm=true 必須', async () => {
       const scope = scopeToTenant(db, 'default');
-      const r = await handleDeleteTenant(scope, { domain: 'acme' }, '@admin');
+      const r = await handleDeleteTenant(scope, { domain: 'acme' }, '@admin', 'kishibashi');
       expect(r.isError).toBe(true);
     });
 
@@ -177,7 +166,8 @@ describe('CE operator tools', () => {
       const r = await handleDeleteTenant(
         scope,
         { domain: 'ghost', confirm: true },
-        '@admin'
+        '@admin',
+        'kishibashi'
       );
       expect(r.isError).toBe(true);
       const body = JSON.parse(r.content[0].text as string);
@@ -189,19 +179,8 @@ describe('CE operator tools', () => {
       const r = await handleDeleteTenant(
         scope,
         { domain: 'acme', confirm: true },
-        '@kishibashi3'
-      );
-      expect(r.isError).toBe(true);
-      const body = JSON.parse(r.content[0].text as string);
-      expect(body.error).toBe('forbidden');
-    });
-
-    it('named tenant の @admin からは forbidden', async () => {
-      const scope = scopeToTenant(db, 'acme');
-      const r = await handleDeleteTenant(
-        scope,
-        { domain: 'acme', confirm: true },
-        '@admin'
+        '@kishibashi3',
+        'kishibashi'
       );
       expect(r.isError).toBe(true);
       const body = JSON.parse(r.content[0].text as string);
@@ -213,13 +192,14 @@ describe('CE operator tools', () => {
       const r = await handleDeleteTenant(
         scope,
         { domain: 'acme/../etc', confirm: true },
-        '@admin'
+        '@admin',
+        'kishibashi'
       );
       expect(r.isError).toBe(true);
     });
   });
 
-  describe('@vm-admin (issue #552)', () => {
+  describe('権限チェック (issue #555)', () => {
     const calls = [
       ['list_tenants', handleListTenants, {}],
       ['get_tenant', handleGetTenant, { domain: 'acme' }],
@@ -230,51 +210,60 @@ describe('CE operator tools', () => {
       db.prepare("SELECT 1 FROM tenants WHERE domain = 'acme'").get() !==
       undefined;
 
+    const expectForbidden = (r: ReturnType<typeof handleListTenants>) => {
+      expect(r.isError).toBe(true);
+      expect(JSON.parse(r.content[0].text as string).error).toBe('forbidden');
+      expect(acmeExists()).toBe(true);
+    };
+
     it.each(calls)(
-      'default tenant の @vm-admin (@admin と同じ owner) は %s を実行できる',
+      'named tenant の operator の @admin は %s を実行できる',
       (_name, handler, args) => {
-        const scope = scopeToTenant(db, 'default');
-        handleRegister(scope, { name: 'vm-admin' }, 'vm-admin', 'kishibashi');
-        const r = handler(scope, args, '@vm-admin');
+        const scope = scopeToTenant(db, 'acme');
+        const r = handler(scope, args, '@admin', 'kishibashi');
         expect(r.isError).toBeUndefined();
       }
     );
 
     it.each(calls)(
-      'named tenant の @vm-admin は %s が forbidden',
+      '第三者が claim した tenant の @admin は %s が forbidden',
       (_name, handler, args) => {
-        // default 側に正規の @vm-admin が居ても、named tenant の session は通さない
-        handleRegister(
-          scopeToTenant(db, 'default'),
-          { name: 'vm-admin' },
-          'vm-admin',
-          'kishibashi'
-        );
-        const scope = scopeToTenant(db, 'acme');
-        handleRegister(scope, { name: 'vm-admin' }, 'vm-admin', 'kishibashi');
-        const r = handler(scope, args, '@vm-admin');
-        expect(r.isError).toBe(true);
-        expect(JSON.parse(r.content[0].text as string).error).toBe('forbidden');
-        expect(acmeExists()).toBe(true);
+        db.prepare(
+          `INSERT INTO tenants (domain, owner) VALUES ('evil', 'mallory')`
+        ).run();
+        const scope = scopeToTenant(db, 'evil');
+        handleRegister(scope, { name: 'admin' }, 'admin', 'mallory');
+        expectForbidden(handler(scope, args, '@admin', 'mallory'));
       }
     );
 
     it.each(calls)(
-      'default tenant でも owner が @admin と違う @vm-admin は %s が forbidden',
+      '第三者の session は、接続先 tenant の @admin 行が operator 所有でも %s が forbidden',
       (_name, handler, args) => {
-        const scope = scopeToTenant(db, 'default');
-        handleRegister(scope, { name: 'vm-admin' }, 'vm-admin', 'mallory');
-        const r = handler(scope, args, '@vm-admin');
-        expect(r.isError).toBe(true);
-        expect(JSON.parse(r.content[0].text as string).error).toBe('forbidden');
-        expect(acmeExists()).toBe(true);
+        // tenant が削除後に operator に取り直された場合の古い session を想定
+        const scope = scopeToTenant(db, 'acme');
+        expectForbidden(handler(scope, args, '@admin', 'mallory'));
       }
     );
 
-    it('未登録の @vm-admin は forbidden', () => {
-      const scope = scopeToTenant(db, 'default');
-      const r = handleListTenants(scope, {}, '@vm-admin');
-      expect(r.isError).toBe(true);
-    });
+    it.each(calls)(
+      'operator と同じ owner でも @vm-admin は %s が forbidden',
+      (_name, handler, args) => {
+        const scope = scopeToTenant(db, 'default');
+        handleRegister(scope, { name: 'vm-admin' }, 'vm-admin', 'kishibashi');
+        expectForbidden(handler(scope, args, '@vm-admin', 'kishibashi'));
+      }
+    );
+
+    it.each(calls)(
+      'default tenant に @admin が居なければ %s は forbidden',
+      (_name, handler, args) => {
+        db.prepare(
+          "DELETE FROM participants WHERE tenant_id = 'default' AND name = '@admin'"
+        ).run();
+        const scope = scopeToTenant(db, 'acme');
+        expectForbidden(handler(scope, args, '@admin', 'kishibashi'));
+      }
+    );
   });
 });

@@ -404,8 +404,8 @@ const PAT_CACHE_TTL_MS = 5 * 60_000; // 5 分
  *   ├─────────────────────────────────────────────────────────────────┤
  *   │ 5. operator 権限 (= deployment 全体管理)                          │
  *   │    - default tenant の @admin = operator                          │
- *   │    - operator 専用 tool (今後追加: list_tenants 等) は             │
- *   │      `userId === '@admin' && tenantDomain === 'default'` でガード │
+ *   │    - CE operator tool (list_tenants 等) は tenant を問わず         │
+ *   │      @admin かつ GitHub login が上記 operator の owner なら許可    │
  *   │    - @admin は **どの tenant でも削除不可** (admin.ts で enforce)  │
  *   └─────────────────────────────────────────────────────────────────┘
  */
@@ -2229,11 +2229,11 @@ function createMcpServer(): Server {
       case 'list_sessions_by_participant':
         return handleListSessionsByParticipant(scope, args, userId, sessions);
       case 'list_tenants':
-        return handleListTenants(scope, args, userId);
+        return handleListTenants(scope, args, userId, githubLogin);
       case 'get_tenant':
-        return handleGetTenant(scope, args, userId);
+        return handleGetTenant(scope, args, userId, githubLogin);
       case 'delete_tenant':
-        return handleDeleteTenant(scope, args, userId);
+        return handleDeleteTenant(scope, args, userId, githubLogin);
       default:
         throw new Error(`Unknown tool: ${name}`);
     }
