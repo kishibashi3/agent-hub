@@ -18,7 +18,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 export const markAsReadTool = {
   name: 'mark_as_read',
   description:
-    'メッセージを既読にする。自分宛のメッセージ（DM またはチーム）のみ既読可能。message_id（単数）／message_ids（複数）／all（全件）のいずれかを指定すること。',
+    'メッセージを既読にする。自分宛のメッセージ（DM またはチーム）のみ既読可能。対応した便の ID を message_id（単数）／message_ids（複数）で指定すること。一括既読は mode=global の flush_messages を使う。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -31,14 +31,18 @@ export const markAsReadTool = {
         items: { type: 'string' },
         description: '既読にするメッセージの ID 一覧（UUID 形式）。複数件を 1 call で既読化する。',
       },
-      all: {
-        type: 'boolean',
-        description:
-          'true を指定すると呼び出し元の未読（DM + 所属チーム宛）を全件既読化し件数を返す。ID 指定は不要。message_id / message_ids とは同時指定不可。',
-      },
     },
   },
 };
+
+const ALL_REJECTED_MESSAGE =
+  'all=true は使えません。対応した便を message_ids で既読にしてください（一括既読は mode=global の flush_messages）';
+
+/** MARK_AS_READ_ALL_ENABLED が 'false' / '0' のときだけ all を拒否する（既定: 受理） */
+function isAllEnabled(): boolean {
+  const v = process.env.MARK_AS_READ_ALL_ENABLED?.trim().toLowerCase();
+  return !(v === 'false' || v === '0');
+}
 
 /**
  * mark_as_read ツールのハンドラー
@@ -65,7 +69,12 @@ export function handleMarkAsRead(
     // all モード: 呼び出し元の未読を全件既読化（issue #312）。
     // ID は server 側で getUnreadMessages により列挙するため呼び出し側の指定は不要。
     // 列挙対象は reader 自身の未読（DM + 所属チーム宛）に限定されるため所有権制約は自明に満たされる。
+    // issue #559: 段階的 deprecation。MARK_AS_READ_ALL_ENABLED=false で拒否（既定 true = 受理 + warning）。
     if (input.all === true) {
+      if (!isAllEnabled()) {
+        throw new Error(ALL_REJECTED_MESSAGE);
+      }
+      console.warn(`[mark_as_read] DEPRECATED: all=true from ${reader}`);
       const unread = scope.getUnreadMessages(reader);
       for (const message of unread) {
         scope.markAsRead(message.id, reader);
