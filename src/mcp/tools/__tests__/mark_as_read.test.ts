@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { handleMarkAsRead } from '../mark_as_read.js';
+import { handleMarkAsRead, markAsReadTool } from '../mark_as_read.js';
 import { scopeToTenant } from '../../../db/tenant-scope.js';
 
 // UUID 形式の固定 ID（mark_as_read の UUID validation を通すため）
@@ -450,6 +450,45 @@ describe('mark_as_read ツール', () => {
       );
 
       expect(result.isError).toBe(true);
+    });
+  });
+
+  describe('all の拒否 flag（issue #559）', () => {
+    const unreadCount = () =>
+      (db.prepare("SELECT COUNT(*) AS c FROM read_receipts WHERE reader = '@bob'").get() as { c: number }).c;
+
+    afterEach(() => {
+      delete process.env.MARK_AS_READ_ALL_ENABLED;
+      vi.restoreAllMocks();
+    });
+
+    it('flag 既定（true）: 受理し deprecation warning を handle 付きで出す', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const result = await handleMarkAsRead(scopeToTenant(db, 'default'), { all: true }, '@bob');
+      expect(result.isError).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('DEPRECATED: all=true from @bob'));
+    });
+
+    it('flag false: 拒否し、既読は 1 件も増えない。エラー文は message_ids と flush_messages を案内する', async () => {
+      process.env.MARK_AS_READ_ALL_ENABLED = 'false';
+      const before = unreadCount();
+      const result = await handleMarkAsRead(scopeToTenant(db, 'default'), { all: true }, '@bob');
+      expect(result.isError).toBe(true);
+      const text = (result.content[0] as { text: string }).text;
+      expect(text).toContain('message_ids');
+      expect(text).toContain('flush_messages');
+      expect(unreadCount()).toBe(before);
+    });
+
+    it('flag false でも message_ids は従来どおり', async () => {
+      process.env.MARK_AS_READ_ALL_ENABLED = 'false';
+      const result = await handleMarkAsRead(scopeToTenant(db, 'default'), { message_ids: [MSG_001] }, '@bob');
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('ツール説明文に all を載せない', () => {
+      expect(markAsReadTool.inputSchema.properties).not.toHaveProperty('all');
+      expect(markAsReadTool.description).toContain('flush_messages');
     });
   });
 
