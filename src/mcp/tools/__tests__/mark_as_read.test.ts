@@ -480,6 +480,27 @@ describe('mark_as_read ツール', () => {
       expect(unreadCount()).toBe(before);
     });
 
+    it.each(['off', 'no', 'FALSE', ' 0 '])('flag %j: 拒否する', async (v) => {
+      process.env.MARK_AS_READ_ALL_ENABLED = v;
+      const result = await handleMarkAsRead(scopeToTenant(db, 'default'), { all: true }, '@bob');
+      expect(result.isError).toBe(true);
+    });
+
+    it.each(['true', '1', 'yes', 'on', '', 'TRUE'])('flag %j: 受理する', async (v) => {
+      process.env.MARK_AS_READ_ALL_ENABLED = v;
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const result = await handleMarkAsRead(scopeToTenant(db, 'default'), { all: true }, '@bob');
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('認識できない値: 拒否し、warning を出す', async () => {
+      process.env.MARK_AS_READ_ALL_ENABLED = 'flase';
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const result = await handleMarkAsRead(scopeToTenant(db, 'default'), { all: true }, '@bob');
+      expect(result.isError).toBe(true);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('認識できない値'));
+    });
+
     it('flag false でも message_ids は従来どおり', async () => {
       process.env.MARK_AS_READ_ALL_ENABLED = 'false';
       const result = await handleMarkAsRead(scopeToTenant(db, 'default'), { message_ids: [MSG_001] }, '@bob');

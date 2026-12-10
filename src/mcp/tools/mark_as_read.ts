@@ -38,10 +38,25 @@ export const markAsReadTool = {
 const ALL_REJECTED_MESSAGE =
   'all=true は使えません。対応した便を message_ids で既読にしてください（一括既読は mode=global の flush_messages）';
 
-/** MARK_AS_READ_ALL_ENABLED が 'false' / '0' のときだけ all を拒否する（既定: 受理） */
+const ALL_ENABLED_TRUE = ['true', '1', 'yes', 'on'];
+const ALL_ENABLED_FALSE = ['false', '0', 'no', 'off'];
+
+/**
+ * MARK_AS_READ_ALL_ENABLED の判定（issue #561）。
+ * - 未設定・空文字: 受理（既定）
+ * - true / 1 / yes / on: 受理
+ * - false / 0 / no / off: 拒否
+ * - 上記以外（例: typo）: 拒否側に倒し warning を出す。拒否を意図した設定が黙って受理にならないようにする。
+ * 大文字小文字・前後空白は無視する。
+ */
 function isAllEnabled(): boolean {
   const v = process.env.MARK_AS_READ_ALL_ENABLED?.trim().toLowerCase();
-  return !(v === 'false' || v === '0');
+  if (v === undefined || v === '' || ALL_ENABLED_TRUE.includes(v)) return true;
+  if (ALL_ENABLED_FALSE.includes(v)) return false;
+  console.warn(
+    `[mark_as_read] MARK_AS_READ_ALL_ENABLED="${v}" は認識できない値です。拒否として扱います（有効値: ${[...ALL_ENABLED_TRUE, ...ALL_ENABLED_FALSE].join(' / ')}）`
+  );
+  return false;
 }
 
 /**
